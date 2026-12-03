@@ -785,6 +785,53 @@ class Player {
     }
     return _snapshot!.future;
   }
+
+  /// Capture the next decoded video frame as RGBA, scaled to [width]x[height] (-1 keeps the frame's size).
+  ///
+  /// Unlike [snapshot], no texture has to be rendered, so this works for a player that is never displayed.
+  /// Call it before the frame is decoded, i.e. before [prepare] or [seek]. Completes with null on failure or
+  /// after [timeout].
+  Future<RgbaFrame?> captureFrame({
+    int width = -1,
+    int height = -1,
+    Duration timeout = const Duration(seconds: 5),
+  }) {
+    final completer = Completer<RgbaFrame?>();
+    late final RawReceivePort port;
+    void finish(RgbaFrame? frame) {
+      port.close();
+      if (!completer.isCompleted) completer.complete(frame);
+    }
+
+    final timer = Timer(timeout, () => finish(null));
+    port = RawReceivePort((dynamic message) {
+      timer.cancel();
+      if (message is List && message.length == 4 && message[3] is Uint8List) {
+        finish(
+          RgbaFrame(
+            message[0] as int,
+            message[1] as int,
+            message[2] as int,
+            message[3] as Uint8List,
+          ),
+        );
+      } else {
+        finish(null);
+      }
+    });
+    if (!Libfvp.captureFrame(
+      nativeHandle,
+      width,
+      height,
+      NativeApi.postCObject.cast(),
+      port.sendPort.nativePort,
+    )) {
+      timer.cancel();
+      finish(null);
+    }
+    return completer.future;
+  }
+
   // callbacks
 
   /// Set [MediaEvent] callback.
@@ -938,4 +985,14 @@ final class _UnnamedStruct7 extends Struct {
   external bool ret;
   @Bool()
   external bool boost;
+}
+
+/// A video frame in RGBA8888, as returned by [Player.captureFrame]. Rows are [stride] bytes apart.
+class RgbaFrame {
+  final int width;
+  final int height;
+  final int stride;
+  final Uint8List bytes;
+
+  const RgbaFrame(this.width, this.height, this.stride, this.bytes);
 }

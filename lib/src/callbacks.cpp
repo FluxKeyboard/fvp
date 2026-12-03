@@ -620,3 +620,45 @@ FVP_EXPORT bool MdkSnapshot(int64_t handle, int64_t texId, int w, int h, void* p
     );
     return true;
 }
+
+// Posts the next decoded video frame as [width, height, stride, rgba bytes], or an
+// empty list on failure. Unlike MdkSnapshot this needs no rendering, so it works for
+// a player that is never displayed. Call before the frame is decoded (prepare/seek).
+FVP_EXPORT bool MdkCaptureFrame(int64_t handle, int w, int h, void* post_c_object, int64_t send_port)
+{
+    const auto it = players.find(handle);
+    if (it == players.cend()) {
+        return false;
+    }
+    const auto postCObject = reinterpret_cast<bool(*)(Dart_Port, Dart_CObject*)>(post_c_object);
+    auto done = make_shared<atomic<bool>>(false);
+    it->second->onFrame<mdk::VideoFrame>([=](mdk::VideoFrame& v, int) {
+        // EOS frames are valid but carry no data.
+        if (!v || !v.bufferData(0) || done->exchange(true))
+            return 0;
+        auto rgba = v.to(mdk::PixelFormat::RGBA, w, h);
+        const uint8_t* data = rgba ? rgba.bufferData(0) : nullptr;
+        Dart_CObject fields[4];
+        Dart_CObject* arr[4];
+        int n = 0;
+        if (data) {
+            const int64_t values[] = { rgba.width(), rgba.height(), rgba.bytesPerLine(0) };
+            for (; n < 3; ++n) {
+                fields[n] = Dart_CObject{ .type = Dart_CObject_kInt64, .value = { .as_int64 = values[n] } };
+            }
+            fields[3] = Dart_CObject{
+                .type = Dart_CObject_kTypedData, // copied to dart
+                .value = { .as_typed_data = { .type = Dart_TypedData_kUint8, .length = rgba.bytesPerLine(0) * rgba.height(), .values = data } },
+            };
+            n = 4;
+        }
+        for (int i = 0; i < n; ++i)
+            arr[i] = &fields[i];
+        Dart_CObject msg{ .type = Dart_CObject_kArray, .value = { .as_array = { .length = n, .values = arr } } };
+        if (!postCObject(send_port, &msg)) {
+            clog << __func__ << __LINE__ << " postCObject error" << endl;
+        }
+        return 0;
+    });
+    return true;
+}

@@ -88,6 +88,10 @@ abstract class Libfvp {
     Bool Function(Int64, Int64, Int, Int, Pointer<Void>, Int64),
     bool Function(int, int, int, int, Pointer<Void>, int)
   >('MdkSnapshot');
+  static final captureFrame = instance.lookupFunction<
+    Bool Function(Int64, Int, Int, Pointer<Void>, Int64),
+    bool Function(int, int, int, Pointer<Void>, int)
+  >('MdkCaptureFrame');
   static final isEmulator = instance
       .lookupFunction<Bool Function(), bool Function()>('MdkIsEmulator');
   static final getVid = instance.lookupFunction<
