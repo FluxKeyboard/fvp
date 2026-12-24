@@ -51,6 +51,8 @@ flutter:
   # adding or updating assets for this project.
   plugin:
     #implements: video_player #  endorsed. flutter 3.27+ can only select 1 implementation
+    # Flux: macos and windows are left out on purpose. Polymath plays video through media_kit there, and listing
+    # them would link and ship mdk, unpinned.
     platforms:
       android:
         package: com.mediadevkit.fvp
@@ -61,12 +63,6 @@ flutter:
       linux:
         dartPluginClass: VideoPlayerRegistrant # auto registered in .dart_tool/flutter_build/dart_plugin_registrant.dart
         pluginClass: FvpPlugin
-      macos:
-        pluginClass: FvpPlugin
-        sharedDarwinSource: true
-      windows:
-        dartPluginClass: VideoPlayerRegistrant
-        pluginClass: FvpPluginCApi
       elinux:
         dartPluginClass: VideoPlayerRegistrant # auto registered in .dart_tool/flutter_build/dart_plugin_registrant.dart
         pluginClass: FvpPlugin
