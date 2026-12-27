@@ -186,12 +186,23 @@ public:
         }
     }
 
+    unbindSamplers();
     renderVideo();
     return img_;
   }
 
   int64_t textureId;
 private:
+  // Skia leaves its sampler bound after drawing some effects. It overrides the texture settings mdk relies on, which
+  // turned the video green. Skia is told to set its state again after this, so nothing needs restoring.
+  static void unbindSamplers() {
+    static const auto bindSampler = (void (*)(GLuint, GLuint))eglGetProcAddress("glBindSampler"); // GLES 3
+    if (!bindSampler) return;
+    for (GLuint unit = 0; unit < 4; unit++) // the most planes a video frame has
+      bindSampler(unit, 0);
+    glGetError(); // it exists but fails in a GLES 2 context. Not a loop, as a lost context reports errors forever.
+  }
+
   unique_ptr<FlutterDesktopEGLImage> fltImg_ = make_unique<FlutterDesktopEGLImage>();
   unique_ptr<flutter::TextureVariant> fltTex_;
   flutter::TextureRegistrar* texture_registrar_ = nullptr;
